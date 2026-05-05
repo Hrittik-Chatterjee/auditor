@@ -1,0 +1,10 @@
+playwright
+playwright-stealth
+pandas
+typer
+fastapi
+uvicorn[standard]
+aiosqlite
+python-dotenv
+httpx
+beautifulsoup4

@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maps Scraper</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3350;
+    --accent: #4f8ef7;
+    --accent-hover: #6ba3ff;
+    --danger: #e05252;
+    --success: #4caf6e;
+    --warn: #e0a040;
+    --muted: #6b7280;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --font: system-ui, -apple-system, sans-serif;
+    --mono: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+  }
+
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.5; }
+
+  /* ── header ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; height: 56px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .logo { font-weight: 700; font-size: 16px; letter-spacing: -0.3px; }
+  .logo span { color: var(--accent); }
+
+  /* ── buttons ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 500;
+    border: none; cursor: pointer; transition: background 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-ghost { background: transparent; color: var(--text-dim); border: 1px solid var(--border); }
+  .btn-ghost:hover { background: var(--surface2); color: var(--text); }
+  .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  .btn-danger:hover { background: rgba(224,82,82,.12); }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* ── layout ── */
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 20px; }
+
+  /* ── form panel ── */
+  #form-panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 20px 24px; margin-bottom: 24px;
+  }
+  #form-panel h2 { font-size: 15px; margin-bottom: 16px; }
+  .form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 160px; }
+  .field label { font-size: 12px; color: var(--text-dim); font-weight: 500; text-transform: uppercase; letter-spacing: 0.4px; }
+  .field input {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 11px; color: var(--text); font-size: 14px;
+    outline: none; transition: border-color 0.15s;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .field-sm { flex: 0 0 110px; min-width: 90px; }
+  #form-error { color: var(--danger); font-size: 13px; margin-top: 10px; }
+
+  /* ── status badge ── */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 9px; border-radius: 20px; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge-queued   { background: rgba(107,114,128,.18); color: var(--muted); }
+  .badge-running  { background: rgba(79,142,247,.15); color: var(--accent); }
+  .badge-running::before { animation: pulse 1.2s ease-in-out infinite; }
+  .badge-done     { background: rgba(76,175,110,.15); color: var(--success); }
+  .badge-error    { background: rgba(224,82,82,.15); color: var(--danger); }
+  .badge-cancelled{ background: rgba(107,114,128,.18); color: var(--muted); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+  /* ── runs table ── */
+  #runs-section h2 { font-size: 15px; margin-bottom: 14px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim);
+    background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.025); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .empty-state { padding: 48px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  /* ── detail panel ── */
+  .detail-row td { padding: 0 !important; background: var(--bg); }
+  .detail-inner { padding: 16px 20px; border-top: 1px solid var(--border); }
+  .detail-tabs { display: flex; gap: 0; margin-bottom: 0; border-bottom: 1px solid var(--border); }
+  .tab-btn {
+    padding: 8px 18px; font-size: 13px; font-weight: 500; cursor: pointer;
+    background: none; border: none; color: var(--text-dim);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ── log console ── */
+  .log-console {
+    background: #0a0c14; border-radius: 6px; padding: 12px 16px;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.7;
+    color: #a8c0d8; max-height: 320px; overflow-y: auto;
+    margin-top: 12px; white-space: pre-wrap; word-break: break-word;
+  }
+  .log-console .log-err { color: var(--danger); }
+  .log-console .log-ok  { color: var(--success); }
+
+  /* ── results table ── */
+  .results-table-wrap { margin-top: 12px; overflow-x: auto; max-height: 400px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .results-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .results-table th {
+    position: sticky; top: 0; z-index: 1;
+    background: var(--surface2); padding: 8px 12px;
+    text-align: left; font-size: 11px; border-bottom: 1px solid var(--border);
+  }
+  .results-table td { padding: 7px 12px; border-bottom: 1px solid var(--border); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .results-table tr:last-child td { border-bottom: none; }
+  .results-table a { color: var(--accent); text-decoration: none; }
+  .results-table a:hover { text-decoration: underline; }
+
+  /* ── misc ── */
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid transparent; border-top-color: currentColor; border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 18px; font-size: 13px; opacity: 0;
+    transition: opacity .25s; pointer-events: none; z-index: 100;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Maps<span>Scraper</span></div>
+  <button class="btn btn-primary" onclick="toggleForm()">+ New Job</button>
+</header>
+
+<main>
+  <!-- form -->
+  <div id="form-panel" style="display:none">
+    <h2>New Scrape Job</h2>
+    <div class="form-row">
+      <div class="field">
+        <label>Query</label>
+        <input id="f-query" type="text" placeholder="e.g. coffee shops" />
+      </div>
+      <div class="field">
+        <label>Location</label>
+        <input id="f-location" type="text" placeholder="e.g. Dhaka" />
+      </div>
+      <div class="field field-sm">
+        <label>Max results</label>
+        <input id="f-max" type="number" value="20" min="1" max="200" />
+      </div>
+      <div style="display:flex; gap:8px; align-items:flex-end; padding-bottom:1px">
+        <button class="btn btn-primary" id="submit-btn" onclick="submitJob()">Run</button>
+        <button class="btn btn-ghost" onclick="toggleForm()">Cancel</button>
+      </div>
+    </div>
+    <div id="form-error"></div>
+  </div>
+
+  <!-- runs -->
+  <div id="runs-section">
+    <h2>Run History</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Query</th>
+            <th>Location</th>
+            <th>Max</th>
+            <th>Results</th>
+            <th>Started</th>
+            <th>Duration</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="runs-tbody">
+          <tr><td colspan="8" class="empty-state">No runs yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+const API = '';
+let pollTimer = null;
+let openRunId = null;
+let activeEventSource = null;
+
+// ── util ────────────────────────────────────────────────────────────────────
+
+function toast(msg, dur = 2500) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), dur);
+}
+
+function fmt(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function duration(run) {
+  if (!run.started_at) return '—';
+  const end = run.finished_at ? new Date(run.finished_at) : new Date();
+  const s = Math.round((end - new Date(run.started_at)) / 1000);
+  if (s < 60) return s + 's';
+  return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+}
+
+function badge(status) {
+  return `<span class="badge badge-${status}">${status}</span>`;
+}
+
+// ── form ────────────────────────────────────────────────────────────────────
+
+function toggleForm(prefill) {
+  const panel = document.getElementById('form-panel');
+  const visible = panel.style.display !== 'none';
+  panel.style.display = visible ? 'none' : '';
+  document.getElementById('form-error').textContent = '';
+  if (prefill) {
+    document.getElementById('f-query').value = prefill.query || '';
+    document.getElementById('f-location').value = prefill.location || '';
+    document.getElementById('f-max').value = prefill.max_results || 20;
+  }
+  if (!visible) document.getElementById('f-query').focus();
+}
+
+async function submitJob() {
+  const query = document.getElementById('f-query').value.trim();
+  const location = document.getElementById('f-location').value.trim();
+  const max_results = parseInt(document.getElementById('f-max').value, 10);
+  const errEl = document.getElementById('form-error');
+
+  if (!query || !location) { errEl.textContent = 'Query and location required.'; return; }
+  if (isNaN(max_results) || max_results < 1) { errEl.textContent = 'Max results must be ≥ 1.'; return; }
+
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Submitting…';
+  errEl.textContent = '';
+
+  try {
+    const res = await fetch(`${API}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, location, max_results }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const run = await res.json();
+    document.getElementById('form-panel').style.display = 'none';
+    toast('Job queued!');
+    await loadRuns();
+    openDetail(run.id);
+  } catch (e) {
+    errEl.textContent = String(e);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Run';
+  }
+}
+
+// ── runs table ───────────────────────────────────────────────────────────────
+
+async function loadRuns() {
+  const res = await fetch(`${API}/api/runs`);
+  const runs = await res.json();
+  renderRuns(runs);
+
+  const active = runs.some(r => r.status === 'queued' || r.status === 'running');
+  clearTimeout(pollTimer);
+  if (active) pollTimer = setTimeout(loadRuns, 3000);
+}
+
+function renderRuns(runs) {
+  const tbody = document.getElementById('runs-tbody');
+  if (!runs.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No runs yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = runs.map(r => {
+    const isOpen = r.id === openRunId;
+    const canCancel = r.status === 'queued' || r.status === 'running';
+    const hasResults = r.result_count > 0;
+    return `
+      <tr id="row-${r.id}">
+        <td>
+          ${badge(r.status)}
+          ${r.error_msg ? `<div style="color:var(--danger); font-size:11px; margin-top:6px; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(r.error_msg)}">${esc(r.error_msg)}</div>` : ''}
+        </td>
+        <td>${esc(r.query)}</td>
+        <td>${esc(r.location)}</td>
+        <td>${r.max_results}</td>
+        <td>${r.result_count ?? '—'}</td>
+        <td>${fmt(r.started_at)}</td>
+        <td>${duration(r)}</td>
+        <td class="actions">
+          <button class="btn btn-ghost btn-sm" onclick="toggleDetail('${r.id}')">
+            ${isOpen ? 'Close' : 'View'}
+          </button>
+          ${hasResults ? `
+            <a class="btn btn-ghost btn-sm" href="/api/runs/${r.id}/download/csv">CSV</a>
+            <a class="btn btn-ghost btn-sm" href="/api/runs/${r.id}/download/json">JSON</a>
+          ` : ''}
+          <button class="btn btn-ghost btn-sm" onclick='rerun(${JSON.stringify({query:r.query,location:r.location,max_results:r.max_results})})'>
+            Rerun
+          </button>
+          ${canCancel ? `<button class="btn btn-danger btn-sm" onclick="cancelRun('${r.id}')">Cancel</button>` : ''}
+        </td>
+      </tr>
+      ${isOpen ? detailRowHtml(r.id) : ''}
+    `;
+  }).join('');
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── detail panel ─────────────────────────────────────────────────────────────
+
+function detailRowHtml(runId) {
+  return `
+    <tr class="detail-row" id="detail-${runId}">
+      <td colspan="8">
+        <div class="detail-inner">
+          <div class="detail-tabs">
+            <button class="tab-btn active" id="tab-log-${runId}" onclick="showTab('${runId}','log')">Log</button>
+            <button class="tab-btn" id="tab-res-${runId}" onclick="showTab('${runId}','res')">Results</button>
+          </div>
+          <div id="log-panel-${runId}">
+            <div class="log-console" id="log-${runId}"></div>
+          </div>
+          <div id="res-panel-${runId}" style="display:none">
+            <div class="results-table-wrap" id="res-${runId}"><em style="color:var(--muted);padding:12px;display:block">Loading results…</em></div>
+          </div>
+        </div>
+      </td>
+    </tr>`;
+}
+
+function showTab(runId, tab) {
+  document.getElementById(`tab-log-${runId}`).classList.toggle('active', tab === 'log');
+  document.getElementById(`tab-res-${runId}`).classList.toggle('active', tab === 'res');
+  document.getElementById(`log-panel-${runId}`).style.display = tab === 'log' ? '' : 'none';
+  document.getElementById(`res-panel-${runId}`).style.display = tab === 'res' ? '' : 'none';
+  if (tab === 'res') loadResults(runId);
+}
+
+function toggleDetail(runId) {
+  if (openRunId === runId) {
+    closeDetail();
+  } else {
+    openDetail(runId);
+  }
+}
+
+function closeDetail() {
+  if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
+  openRunId = null;
+  loadRuns();
+}
+
+function openDetail(runId) {
+  if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
+  openRunId = runId;
+  loadRuns();
+
+  // start SSE after DOM is rendered
+  setTimeout(() => startSSE(runId), 50);
+}
+
+function startSSE(runId) {
+  const logEl = document.getElementById(`log-${runId}`);
+  if (!logEl) return;
+
+  const es = new EventSource(`/api/runs/${runId}/stream`);
+  activeEventSource = es;
+
+  es.onmessage = (e) => {
+    if (!e.data.trim()) return; // heartbeat
+    const line = document.createElement('div');
+    const txt = e.data;
+    if (txt.includes('ERROR') || txt.includes('FATAL')) line.className = 'log-err';
+    else if (txt.includes('Done')) line.className = 'log-ok';
+    line.textContent = txt;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  };
+
+  es.onerror = () => {
+    es.close();
+    activeEventSource = null;
+  };
+}
+
+async function loadResults(runId) {
+  const wrap = document.getElementById(`res-${runId}`);
+  if (!wrap) return;
+
+  const res = await fetch(`/api/runs/${runId}/results`);
+  const rows = await res.json();
+
+  if (!rows.length) {
+    wrap.innerHTML = '<em style="color:var(--muted);padding:12px;display:block">No results yet.</em>';
+    return;
+  }
+
+  const cols = ['name','category','address','phone','website','rating','review_count','latitude','longitude','hours','google_maps_url'];
+  wrap.innerHTML = `
+    <table class="results-table">
+      <thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${rows.map(r => `<tr>${cols.map(c => {
+          const v = r[c];
+          if (c === 'website' && v) return `<td><a href="${esc(v)}" target="_blank" title="${esc(v)}">${esc(v)}</a></td>`;
+          if (c === 'google_maps_url' && v) return `<td><a href="${esc(v)}" target="_blank">link</a></td>`;
+          return `<td title="${v != null ? esc(String(v)) : ''}">${v != null ? esc(String(v)) : '—'}</td>`;
+        }).join('')}</tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+// ── actions ──────────────────────────────────────────────────────────────────
+
+async function cancelRun(runId) {
+  await fetch(`/api/runs/${runId}`, { method: 'DELETE' });
+  toast('Job cancelled.');
+  await loadRuns();
+}
+
+function rerun(prefill) {
+  toggleForm(prefill);
+}
+
+// ── init ─────────────────────────────────────────────────────────────────────
+
+loadRuns();
+</script>
+</body>
+</html>
